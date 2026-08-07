@@ -26,6 +26,12 @@ import (
 
 const anyFullName = "google.protobuf.Any"
 
+// TokenMatchFunc matches one token of a scalar leaf starting exactly at pos
+// (leading whitespace is already skipped). It returns the captured text —
+// stored verbatim as the leaf's value — and the position after it. An empty
+// text means no match.
+type TokenMatchFunc func(input string, pos int) (text string, end int)
+
 // Grammar holds the grammar-derived tables the codec needs to render/parse one
 // grammar's messages. Prefix/Separator/Seam are keyed as the generators emit
 // them ("." + fully-qualified name, and "…name.field").
@@ -71,6 +77,15 @@ type Grammar struct {
 	// tokens or spacing policy, but pairing them is plain lexing. Derived per
 	// grammar by its genproto from the rule's shape.
 	ScalarQuotes map[string]string
+	// ScalarLex maps a scalarized leaf's ".pkg.Msg" to a custom token matcher,
+	// for leaves whose lexical form character tables cannot express: escape
+	// doubling inside quotes (SQL 'it''s'), tagged delimiters ($tag$…$tag$),
+	// or token-level exclusions (an identifier that must not be a reserved
+	// word). The matcher wins over ScalarQuotes/ScalarStops for its leaf; a
+	// successful match is anchored (it counts as a recognized token in
+	// alternation ranking). The matcher, like every table here, is supplied by
+	// the grammar's service — codec stays grammar-agnostic.
+	ScalarLex map[string]TokenMatchFunc
 	// SmartSpacing selects the join/whitespace discipline. true = token-style
 	// (tokens joined with single spaces; whitespace insignificant on parse).
 	// false = markup (tokens concatenated; whitespace significant, spacing

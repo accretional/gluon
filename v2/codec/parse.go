@@ -366,6 +366,21 @@ func (p *parser) parseScalar(input string, pos int, parent protoreflect.Message,
 func (p *parser) parseScalarMsg(input string, pos int, sub protoreflect.Message, g *Grammar, stops, local []string) (int, error) {
 	fqn := "." + string(sub.Descriptor().FullName())
 	startTerms := p.terms
+	// A custom-lexed leaf delegates its whole token to the grammar's matcher:
+	// the matcher is the leaf's lexical boundary, so stop tokens and charsets
+	// never cut inside it, and a match anchors the parse like any terminal.
+	if lex := g.ScalarLex[fqn]; lex != nil {
+		start := p.skipWS(input, pos, g)
+		text, np := lex(input, start)
+		if text == "" || np <= start {
+			return pos, fmt.Errorf("no %s token at %d", fqn, start)
+		}
+		if vfd := sub.Descriptor().Fields().ByName("value"); vfd != nil {
+			sub.Set(vfd, protoreflect.ValueOfString(text))
+		}
+		p.terms++
+		return np, nil
+	}
 	// A quote-delimited leaf is captured inclusive of its quotes, as one
 	// token: the pairing (not stop tokens) bounds it, so string content may
 	// contain anything except its own quote.
@@ -705,6 +720,19 @@ func (p *parser) parseRepeated(input string, pos int, msg protoreflect.Message, 
 		// number list) is captured directly: each element's prefix (if any)
 		// then its text up to the next separator or an outer stop.
 		if isScalar(fd.Message()) {
+			if lex := g.ScalarLex["."+string(sub.Descriptor().FullName())]; lex != nil {
+				start := p.skipWS(input, at, g)
+				text, np := lex(input, start)
+				if text == "" || np <= start {
+					return -1
+				}
+				if vfd := sub.Descriptor().Fields().ByName("value"); vfd != nil {
+					sub.Set(vfd, protoreflect.ValueOfString(text))
+				}
+				p.terms++
+				list.Append(protoreflect.ValueOfMessage(sub))
+				return np
+			}
 			elemStops := outerStops
 			if sep != "" {
 				elemStops = append(append([]string(nil), outerStops...), sep)
