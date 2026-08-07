@@ -77,6 +77,13 @@ type Grammar struct {
 	// tokens or spacing policy, but pairing them is plain lexing. Derived per
 	// grammar by its genproto from the rule's shape.
 	ScalarQuotes map[string]string
+	// KeywordBoundary, when non-empty, is the grammar's word-character set: a
+	// terminal token whose last character is a word character only matches when
+	// the input's next character is NOT a word character. This keeps a keyword
+	// terminal from prefix-matching into a longer word ("INTO" must not match
+	// the first four bytes of "INTOX", nor a collapsed "OR" list separator the
+	// front of "ORDER"). Empty = off (byte-prefix matching, the old behavior).
+	KeywordBoundary string
 	// ScalarLex maps a scalarized leaf's ".pkg.Msg" to a custom token matcher,
 	// for leaves whose lexical form character tables cannot express: escape
 	// doubling inside quotes (SQL 'it''s'), tagged delimiters ($tag$…$tag$),

@@ -211,3 +211,23 @@ func TestScalarLex_RepeatedWithSeparator(t *testing.T) {
 		t.Error("reserved word as list element parsed; want error")
 	}
 }
+
+func TestKeywordBoundary_PrefixMustNotEnterLongerWord(t *testing.T) {
+	reg := scalarLexRegistry(t)
+	g := reg.forPackage("codectest")
+	g.KeywordBoundary = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_"
+	defer func() { g.KeywordBoundary = "" }()
+	// The FROM prefix must not match the first four bytes of FROMAGE and
+	// leave "AGE" to be captured as the table name.
+	if _, err := Parse(reg, "FROMAGE", "codectest.FromClause"); err == nil {
+		t.Fatal("Parse accepted FROMAGE as FROM + AGE; want failure")
+	}
+	// Sanity: a real FROM, with and without space-separated table, still works.
+	msg, err := Parse(reg, "FROM t", "codectest.FromClause")
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if got := leafValue(t, msg, "table.value"); got != "t" {
+		t.Errorf("table = %q, want t", got)
+	}
+}

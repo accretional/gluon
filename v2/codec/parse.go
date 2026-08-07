@@ -148,8 +148,8 @@ func (p *parser) parseMsg(input string, pos int, msg protoreflect.Message, g *Gr
 	if pfx, ok := g.Prefix[fqn]; ok {
 		for _, tok := range pfx {
 			pos = p.skipWS(input, pos, g)
-			if !strings.HasPrefix(input[pos:], tok) {
-				if ws := skipTokenWS(input, pos, g); leadWSOK && ws > pos && strings.HasPrefix(input[ws:], tok) {
+			if !matchesToken(input, pos, tok, g) {
+				if ws := skipTokenWS(input, pos, g); leadWSOK && ws > pos && matchesToken(input, ws, tok, g) {
 					pos = ws
 				} else {
 					return pos, fmt.Errorf("expected %q for %s at %d", tok, md.Name(), pos)
@@ -465,7 +465,7 @@ func captureScalar(input string, start int, stops, local []string, chars string)
 func (p *parser) consumePrefix(input string, pos int, md protoreflect.MessageDescriptor, g *Grammar) (int, bool) {
 	for _, tok := range g.Prefix["."+string(md.FullName())] {
 		pos = p.skipWS(input, pos, g)
-		if !strings.HasPrefix(input[pos:], tok) {
+		if !matchesToken(input, pos, tok, g) {
 			return pos, false
 		}
 		pos += len(tok)
@@ -507,7 +507,7 @@ func (p *parser) parseOneof(input string, pos int, msg protoreflect.Message, od 
 			continue
 		}
 		start := p.skipWS(input, pos, g)
-		if !strings.HasPrefix(input[start:], lead) {
+		if !matchesToken(input, start, lead, g) {
 			continue
 		}
 		seamType := g.Seam["."+string(msg.Descriptor().FullName())+"."+string(fd.Name())]
@@ -778,7 +778,7 @@ func (p *parser) parseRepeated(input string, pos int, msg protoreflect.Message, 
 		tryPos := pos
 		if list.Len() > 0 && sep != "" {
 			tryPos = p.skipWS(input, tryPos, g)
-			if !strings.HasPrefix(input[tryPos:], sep) {
+			if !matchesToken(input, tryPos, sep, g) {
 				break
 			}
 			tryPos += len(sep)
@@ -945,10 +945,30 @@ func (p *parser) variantLeadLen(input string, pos int, md protoreflect.MessageDe
 	if t == "" {
 		return 0
 	}
-	if strings.HasPrefix(input[p.skipWS(input, pos, g):], t) {
+	if matchesToken(input, p.skipWS(input, pos, g), t, g) {
 		return len(t)
 	}
 	return 0
+}
+
+// matchesToken reports whether tok matches input at pos, honoring the
+// grammar's keyword-boundary discipline (Grammar.KeywordBoundary): a token
+// ending in a word character must not run straight into another word
+// character, so "INTO" never matches the front of "INTOX".
+func matchesToken(input string, pos int, tok string, g *Grammar) bool {
+	if !strings.HasPrefix(input[pos:], tok) {
+		return false
+	}
+	if g.KeywordBoundary == "" || tok == "" {
+		return true
+	}
+	if !strings.ContainsRune(g.KeywordBoundary, rune(tok[len(tok)-1])) {
+		return true
+	}
+	if next := pos + len(tok); next < len(input) && strings.ContainsRune(g.KeywordBoundary, rune(input[next])) {
+		return false
+	}
+	return true
 }
 
 // startsWithAny reports whether input at pos begins with any stop string.
