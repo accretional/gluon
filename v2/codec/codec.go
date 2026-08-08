@@ -84,6 +84,12 @@ type Grammar struct {
 	// the first four bytes of "INTOX", nor a collapsed "OR" list separator the
 	// front of "ORDER"). Empty = off (byte-prefix matching, the old behavior).
 	KeywordBoundary string
+	// TerminalGuard, when set, is consulted after a terminal token
+	// prefix-matches the input; returning false vetoes the match. It
+	// generalizes KeywordBoundary to boundaries a charset cannot express: a
+	// "-" terminal must not match the front of the single operator "->>",
+	// which only the grammar's own operator-run lexing can decide.
+	TerminalGuard func(input string, pos int, tok string) bool
 	// ScalarLex maps a scalarized leaf's ".pkg.Msg" to a custom token matcher,
 	// for leaves whose lexical form character tables cannot express: escape
 	// doubling inside quotes (SQL 'it''s'), tagged delimiters ($tag$…$tag$),

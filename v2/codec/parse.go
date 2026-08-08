@@ -203,6 +203,15 @@ func (p *parser) parseMsg(input string, pos int, msg protoreflect.Message, g *Gr
 		}
 		np, serr := p.parseSingular(input, pos, msg, fd, g, stops, local)
 		if serr == nil {
+			// A required field that "succeeded" by matching nothing (its type
+			// bottoms out in optionals/repetitions, so its message parse is
+			// vacuously satisfiable) is a failure: an a_expr operand tail that
+			// matched empty would let "->" split into "-" + ">" at a lower
+			// precedence level. A legitimately-empty match that SET the field
+			// (an empty oneof arm) still passes.
+			if np == pos && !msg.Has(fd) && g.Required[fqn+"."+string(fd.Name())] {
+				return pos, fmt.Errorf("required %s.%s matched empty at %d", md.Name(), fd.Name(), pos)
+			}
 			pos = np
 			continue
 		}
@@ -959,13 +968,15 @@ func matchesToken(input string, pos int, tok string, g *Grammar) bool {
 	if !strings.HasPrefix(input[pos:], tok) {
 		return false
 	}
-	if g.KeywordBoundary == "" || tok == "" {
+	if tok == "" {
 		return true
 	}
-	if !strings.ContainsRune(g.KeywordBoundary, rune(tok[len(tok)-1])) {
-		return true
+	if g.KeywordBoundary != "" && strings.ContainsRune(g.KeywordBoundary, rune(tok[len(tok)-1])) {
+		if next := pos + len(tok); next < len(input) && strings.ContainsRune(g.KeywordBoundary, rune(input[next])) {
+			return false
+		}
 	}
-	if next := pos + len(tok); next < len(input) && strings.ContainsRune(g.KeywordBoundary, rune(input[next])) {
+	if g.TerminalGuard != nil && !g.TerminalGuard(input, pos, tok) {
 		return false
 	}
 	return true
